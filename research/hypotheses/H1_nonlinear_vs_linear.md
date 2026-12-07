@@ -25,3 +25,19 @@ softmax_all: Softmax-Regression. mlp_all: hidden [128, 64]. lr und l2 je Outer-F
 ## Mögliche Fehlerquellen
 - Softmax unterfitted bei zu wenigen Schritten: Sanity-Check über Trainingsverlust in tests/.
 - MLP overfittet bei 900 Trainingsclips: L2 und frühes Stoppen via feste Schrittzahl.
+
+## Sensitivitätsanalyse (vorregistriert am 2026-12-07, vor dem Lauf)
+Anlass: Softmax hat im Primärlauf in allen Outer-Folds lr=1e-2 gewählt, den oberen Rand des Gitters. Ob H1 davon abhängt,
+wird mit einem erweiterten Gitter geprüft. Der Primärbefund oben bleibt maßgeblich, bis eine neue Vorregistrierung ihn ändert.
+
+Festlegung (Code: SENSITIVITY_GRID, SENSITIVITY_STEPS in experiment.py, Aufruf `python experiment.py --sensitivity`):
+- Gitter: lr {1e-3, 3e-3, 1e-2, 3e-2} x l2 {1e-4, 1e-3}. Der Primärlauf verwendet weiterhin das Gitter ohne lr 3e-2.
+- Schritte: 1200 äußere Adam-Schritte, innere CV 600 Schritte (max(Schritte // 2, 20)). Batch 64.
+- Folds, Repeats und Seed-Schema sind identisch zum Primärlauf (5 x 10-fold). Alle Hypothesen und die Entscheidungsregel bleiben unverändert, Holm über dieselbe Familie.
+- Ausgabe nach results/sensitivity/. Der Bericht enthält einen Vergleichsabschnitt mit dem Primärlauf.
+- Keine weitere Gitter-Erweiterung in dieser Analyse, auch dann nicht, wenn Softmax erneut am neuen Rand liegt.
+
+Interpretation (vorab festgelegt):
+- H1 bleibt BELEGT mit korrigiertem CI > 0: Richtung und Befund sind robust gegenüber dem Gitterrand. Die Größe der Differenz wird im Vergleich berichtet.
+- H1 wird NICHT BELEGT oder WIDERLEGT: Der Befund hängt vom Gitter ab. Das Primärurteil bleibt berichtet, im Status wird der Vorbehalt vermerkt. Eine Änderung des Primärurteils braucht eine neue Vorregistrierung.
+- Softmax wählt überwiegend weiterhin lr=3e-2: Der Rand ist nicht überwunden. Die gemessene Differenz ist dann eine obere Schranke für den Vorteil des MLP, weil ein besser abgestimmtes lineares Modell den Abstand verkleinern würde.
