@@ -48,3 +48,19 @@ zuschreiben, nicht dem Gitter allein. Eine Zuordnung zum Gitter bräuchte eine K
 ### Ergebnis der Sensitivitätsanalyse (Lauf 2026-12-09)
 H1 bleibt BELEGT: Differenz +0.0578, korrigiertes CI [+0.0216, +0.0940], p_Holm 2.34e-3 (Primärlauf: +0.0570, [+0.0204, +0.0936], 2.93e-3). H2 und H3 bleiben ebenfalls BELEGT. Nach der vorab festgelegten Regel ist der Befund damit robust gegenüber dem erweiterten Setup (Gitter mit lr 3e-2 und doppeltes Schrittbudget).
 Einschränkung: Softmax wählt in 25 von 50 Outer-Folds lr=3e-2 und in 25 von 50 lr=1e-2. Der neue Gitterrand wird also in der Hälfte der Folds gewählt, die Gittersensitivität bleibt ungeklärt. Gitter und Schrittbudget sind nicht getrennt; eine Kontrolle mit erweitertem Gitter und 600 Schritten steht aus. Details: results/sensitivity/REPORT.md.
+
+## Kontrolllauf (vorregistriert am 2026-12-09, vor dem Lauf)
+Zweck: Die Sensitivitätsanalyse ändert Gitter und Schrittbudget gemeinsam. Der Kontrolllauf ändert nur das Gitter und trennt so beide Effekte.
+
+Festlegung (Code: Flag `--control` in experiment.py, Aufruf `python experiment.py --control`):
+- Gitter: wie in der Sensitivitätsanalyse, lr {1e-3, 3e-3, 1e-2, 3e-2} x l2 {1e-4, 1e-3}.
+- Schritte: wie im Primärlauf, 600 äußere und 300 innere Adam-Schritte. Batch 64.
+- Folds, Repeats, Seed-Schema, Hypothesen, Entscheidungsregel und Holm-Familie sind identisch zum Primärlauf.
+- Ausgabe nach results/control/. Der Bericht vergleicht mit dem Primärlauf.
+
+Interpretation (vorab festgelegt):
+- Vergleichspaare: Primärlauf gegen Kontrolle zeigt den reinen Gitter-Effekt, Kontrolle gegen Sensitivitätslauf den reinen Budget-Effekt.
+- H1 bleibt BELEGT: Der Befund besteht unter dem erweiterten Gitter bei unverändertem Budget.
+- H1 wird NICHT BELEGT oder WIDERLEGT: Der Befund hängt vom Gitter ab. Das Primärurteil bleibt berichtet, im Status wird der Vorbehalt vermerkt. Eine Änderung braucht eine neue Vorregistrierung.
+- Unterschiede der H1-Differenz zwischen zwei Läufen, die kleiner sind als die halbe Breite des korrigierten CI, gelten als nicht unterscheidbar und werden nicht als Effekt gedeutet.
+- Der Anteil der Folds, in denen softmax_all lr=3e-2 wählt, wird berichtet. Eine weitere Gitter-Erweiterung folgt daraus nicht.
