@@ -26,7 +26,7 @@ softmax_all: Softmax-Regression. mlp_all: hidden [128, 64]. lr und l2 je Outer-F
 - Softmax unterfitted bei zu wenigen Schritten: Sanity-Check über Trainingsverlust in tests/.
 - MLP overfittet bei 900 Trainingsclips: L2 und frühes Stoppen via feste Schrittzahl.
 
-## Sensitivitätsanalyse (vorregistriert am 2026-12-07, vor dem Lauf)
+## Sensitivitätsanalyse (vorregistriert am 2026-12-07; Interpretationsregeln präzisiert am 2026-12-09, vor Sichtung der Ergebnisse)
 Anlass: Softmax hat im Primärlauf in allen Outer-Folds lr=1e-2 gewählt, den oberen Rand des Gitters. Ob H1 davon abhängt,
 wird mit einem erweiterten Gitter geprüft. Der Primärbefund oben bleibt maßgeblich, bis eine neue Vorregistrierung ihn ändert.
 
