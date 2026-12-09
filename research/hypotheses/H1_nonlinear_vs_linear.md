@@ -38,6 +38,9 @@ Festlegung (Code: SENSITIVITY_GRID, SENSITIVITY_STEPS in experiment.py, Aufruf `
 - Keine weitere Gitter-Erweiterung in dieser Analyse, auch dann nicht, wenn Softmax erneut am neuen Rand liegt.
 
 Interpretation (vorab festgelegt):
-- H1 bleibt BELEGT mit korrigiertem CI > 0: Richtung und Befund sind robust gegenüber dem Gitterrand. Die Größe der Differenz wird im Vergleich berichtet.
-- H1 wird NICHT BELEGT oder WIDERLEGT: Der Befund hängt vom Gitter ab. Das Primärurteil bleibt berichtet, im Status wird der Vorbehalt vermerkt. Eine Änderung des Primärurteils braucht eine neue Vorregistrierung.
+Präzisierung vom 2026-12-09, nach einem Review-Hinweis und vor Sichtung der Ergebnisse: Der Sensitivitätslauf ändert das Gitter und
+zugleich das Schrittbudget (äußere 600 auf 1200, innere 300 auf 600). Ein geändertes Urteil lässt sich daher dem kombinierten Setup
+zuschreiben, nicht dem Gitter allein. Eine Zuordnung zum Gitter bräuchte eine Kontrolle mit erweitertem Gitter und unverändertem Budget.
+- H1 bleibt BELEGT mit korrigiertem CI > 0: Richtung und Befund sind robust gegenüber dem erweiterten Setup (Gitter mit lr 3e-2 und doppeltes Schrittbudget). Die Größe der Differenz wird im Vergleich berichtet.
+- H1 wird NICHT BELEGT oder WIDERLEGT: Der Befund hängt vom kombinierten Setup ab (Gitter und Schrittbudget, nicht trennbar). Das Primärurteil bleibt berichtet, im Status wird der Vorbehalt vermerkt. Eine Änderung des Primärurteils braucht eine neue Vorregistrierung.
 - Softmax wählt überwiegend weiterhin lr=3e-2: Der Rand ist nicht überwunden. Die gemessene Differenz ist dann eine obere Schranke für den Vorteil des MLP, weil ein besser abgestimmtes lineares Modell den Abstand verkleinern würde.

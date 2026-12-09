@@ -176,7 +176,9 @@ def write_report(out: Path, meta: dict, ev: dict, primary: dict | None = None) -
         L.append("# Sensitivitätsanalyse: Genre-Klassifikation auf GTZAN-Features (JAX)\n")
         L.append("Dies ist eine Abweichung vom vorregistrierten Primärsetup (erweitertes Gitter, mehr Schritte). "
                  "Der Primärbefund steht in results/REPORT.md und bleibt maßgeblich. Die Analyse prüft, ob die "
-                 "Urteile am Rand des Lernraten-Gitters hängen.\n")
+                 "Urteile unter einem erweiterten Setup (Gitter mit lr 3e-2 und doppeltes Schrittbudget) bestehen. "
+                 "Gitter und Schrittbudget ändern sich gemeinsam, ein Unterschied lässt sich daher nicht dem Gitter "
+                 "allein zuordnen.\n")
     else:
         L.append("# Ergebnisbericht: Genre-Klassifikation auf GTZAN-Features (JAX)\n")
     L.append(f"Erzeugt: {meta['timestamp']}  \nBefehl: `{meta['command']}`  \n"
