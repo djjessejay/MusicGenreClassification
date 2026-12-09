@@ -73,3 +73,39 @@ def test_sensitivity_quick_writes_comparison(tmp_path: Path):
     assert "&& python experiment.py --sensitivity" not in (primary / "REPORT.md").read_text()
     assert "&& python experiment.py\n" in (primary / "REPORT.md").read_text()
     assert sum(res["hyperparams_chosen"]["softmax_all"].values()) == 3
+
+
+def test_control_quick_uses_extended_grid_and_primary_budget(tmp_path: Path):
+    primary, ctrl = tmp_path / "primary", tmp_path / "control"
+    assert experiment.main(["--quick", "--out", str(primary)]) == 0
+    assert experiment.main(["--quick", "--control", "--out", str(ctrl),
+                            "--compare", str(primary / "results.json")]) == 0
+    res = json.loads((ctrl / "results.json").read_text())
+    assert res["meta"]["control"] is True and res["meta"]["sensitivity"] is False
+    assert [list(g) for g in experiment.SENSITIVITY_GRID] == res["meta"]["grid"]
+    report = (ctrl / "REPORT.md").read_text()
+    assert report.startswith("# Kontrolllauf")
+    assert "&& python experiment.py --control" in report
+    assert "Kontrolle: Differenz" in report and "## Vergleich mit dem Primärlauf" in report
+
+
+def test_control_and_sensitivity_are_exclusive():
+    import pytest
+    with pytest.raises(SystemExit):
+        experiment.main(["--quick", "--control", "--sensitivity"])
+
+
+def test_control_defaults_keep_primary_budget(monkeypatch):
+    # Ohne --quick und ohne explizite --steps: Kontrolle nutzt 600 Schritte, Sensitivität 1200.
+    seen = {}
+
+    def fake_run_cv(ds, **kw):
+        seen.update(kw)
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(experiment, "run_cv", fake_run_cv)
+    import pytest
+    for flag, steps in (("--control", 600), ("--sensitivity", 1200)):
+        with pytest.raises(RuntimeError):
+            experiment.main([flag, "--out", "/tmp/_unused_control_defaults"])
+        assert seen["steps"] == steps and seen["grid"] == experiment.SENSITIVITY_GRID

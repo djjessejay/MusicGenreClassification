@@ -15,7 +15,7 @@ Jeder Schritt hat einen festen Ort im Repo. Nichts wird nachträglich an die Erg
 | Experiment | `experiment.py`, `mgc_jax/models.py` | Konfigurationen, wiederholte k-fache CV mit innerer CV für lr und l2, reine JAX-Modelle mit Adam |
 | Belegen / Widerlegen | `mgc_jax/stats.py` | Korrigierter t-Test und korrigiertes CI (Nadeau-Bengio), Holm-Korrektur, McNemar, Urteil |
 | Dokumentieren | `results/REPORT.md`, `results/results.json` | Bericht mit Urteil je Hypothese, Konfusion, Umgebung, Befehl |
-| Absichern | `tests/`, `.github/workflows/research.yml` | 24 Tests, CI mit Rauchtest-Experiment als Artefakt |
+| Absichern | `tests/`, `.github/workflows/research.yml` | 30 Tests, CI mit Rauchtest-Experiment als Artefakt |
 
 ## Schnellstart
 
@@ -106,8 +106,11 @@ gleich.
 - Das Gitter ist klein. Im Primärlauf wählt Softmax in allen Outer-Folds die grösste Lernrate 0.01 (Gitterrand).
   Die Sensitivitätsanalyse (`python experiment.py --sensitivity`: Gitter mit lr 0.03, 1200 Schritte, Ergebnis in
   `results/sensitivity/REPORT.md`) belegt H1 ebenfalls (Differenz +0.058). Softmax wählt dort in 25 von 50
-  Outer-Folds lr 0.03, der Rand ist also nicht eindeutig überwunden. Gitter und Schrittbudget wurden gemeinsam
-  geändert, eine Zuordnung zum Gitter allein ist nicht möglich.
+  Outer-Folds lr 0.03, der Rand ist also nicht eindeutig überwunden. Gitter und Schrittbudget wurden dort gemeinsam
+  geändert. Der Kontrolllauf (`python experiment.py --control`: erweitertes Gitter, 600 Schritte, Ergebnis in
+  `results/control/REPORT.md`) belegt H1 ebenfalls (Differenz +0.065); Softmax wählt dort in 45 von 50 Folds lr 0.03.
+  Die H1-Differenzen der drei Läufe (+0.057, +0.065, +0.058) unterscheiden sich weit weniger als die halbe CI-Breite
+  (ca. 0.035) und werden nicht als Effekt gedeutet.
 - Getunt werden nur lr und l2. Hidden-Grössen, Schrittzahl und Batchgrösse sind fix; ein Vergleich der
   Architekturen selbst (H1) hängt also noch an diesen Festlegungen.
 - Holm kontrolliert die familienweise Fehlerrate konservativ. Bei vielen Hypothesen pro Lauf ist Benjamini-Hochberg

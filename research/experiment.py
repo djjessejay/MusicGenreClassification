@@ -43,6 +43,8 @@ GRID: list[tuple[float, float]] = [(lr, l2) for lr in (1e-3, 3e-3, 1e-2) for l2 
 # Sensitivitätsanalyse (--sensitivity): erweitertes Gitter mit lr 3e-2 und 1200 Adam-Schritten.
 # Festgelegt vor dem Lauf, siehe hypotheses/H1_nonlinear_vs_linear.md, Abschnitt Sensitivitätsanalyse.
 # Ändert den Primärlauf nicht; die Ergebnisse landen in results/sensitivity/.
+# Kontrolllauf (--control): dasselbe erweiterte Gitter bei unverändertem Primärbudget (600 Schritte), trennt den
+# Gitter- vom Budget-Effekt; Ergebnisse in results/control/.
 SENSITIVITY_GRID: list[tuple[float, float]] = [(lr, l2) for lr in (1e-3, 3e-3, 1e-2, 3e-2)
                                                 for l2 in (1e-4, 1e-3)]
 SENSITIVITY_STEPS = 1200
@@ -144,12 +146,13 @@ def evaluate(ds, cv: dict, alpha: float = 0.05) -> dict:
 def comparison_section(primary: dict, ev: dict, meta: dict) -> list[str]:
     """Gegenüberstellung Primärlauf vs. Sensitivitätslauf. Liest nur results.json des Primärlaufs."""
     prim = {h["id"]: h for h in primary["hypotheses"]}
+    lab = "Kontrolle" if meta.get("control") else "Sensitivität"
     L = ["\n## Vergleich mit dem Primärlauf\n",
          f"Primär: Gitter lr {{1e-3, 3e-3, 1e-2}} x l2 {{1e-4, 1e-3}}, {primary['meta']['steps']} Schritte. "
-         f"Sensitivität: Gitter lr {{1e-3, 3e-3, 1e-2, 3e-2}} x l2 {{1e-4, 1e-3}}, {meta['steps']} Schritte. "
+         f"{lab}: Gitter lr {{1e-3, 3e-3, 1e-2, 3e-2}} x l2 {{1e-4, 1e-3}}, {meta['steps']} Schritte. "
          "Beide Läufe nutzen dieselbe Entscheidungsregel und dieselben Hypothesen.\n",
          "| Hypothese | Primär: Differenz | Primär: CI korr. | Primär: p_Holm | Primär: Urteil "
-         "| Sensitivität: Differenz | Sensitivität: CI korr. | Sensitivität: p_Holm | Sensitivität: Urteil |",
+         f"| {lab}: Differenz | {lab}: CI korr. | {lab}: p_Holm | {lab}: Urteil |",
          "|---|---|---|---|---|---|---|---|---|"]
     for h in ev["hypotheses"]:
         p = prim[h["id"]]
@@ -172,7 +175,12 @@ def comparison_section(primary: dict, ev: dict, meta: dict) -> list[str]:
 def write_report(out: Path, meta: dict, ev: dict, primary: dict | None = None) -> None:
     grid = [tuple(g) for g in meta["grid"]]
     L = []
-    if meta.get("sensitivity"):
+    if meta.get("control"):
+        L.append("# Kontrolllauf: erweitertes Gitter bei unverändertem Schrittbudget (JAX)\n")
+        L.append("Dies ist eine Abweichung vom vorregistrierten Primärsetup (nur das Gitter ist um lr 3e-2 erweitert, "
+                 "das Schrittbudget bleibt bei 600). Der Primärbefund steht in results/REPORT.md und bleibt maßgeblich. "
+                 "Der Lauf trennt den Gitter-Effekt vom Budget-Effekt der Sensitivitätsanalyse.\n")
+    elif meta.get("sensitivity"):
         L.append("# Sensitivitätsanalyse: Genre-Klassifikation auf GTZAN-Features (JAX)\n")
         L.append("Dies ist eine Abweichung vom vorregistrierten Primärsetup (erweitertes Gitter, mehr Schritte). "
                  "Der Primärbefund steht in results/REPORT.md und bleibt maßgeblich. Die Analyse prüft, ob die "
@@ -240,7 +248,8 @@ def write_report(out: Path, meta: dict, ev: dict, primary: dict | None = None) -
              "- Features sind Clip-Mittelwerte (30 s); zeitliche Struktur ist nicht modelliert.\n"
              "- Hyperparameter werden je Outer-Fold per innerer CV aus einem festen Gitter gewählt (bei --no-tune fix). "
              "Architektur (Hidden-Grössen) und Schrittzahl bleiben fix.\n")
-    cmd = "python experiment.py --sensitivity" if meta.get("sensitivity") else "python experiment.py"
+    cmd = ("python experiment.py --control" if meta.get("control")
+           else "python experiment.py --sensitivity" if meta.get("sensitivity") else "python experiment.py")
     L.append(f"## Reproduktion\n\n```bash\ncd research && pip install -r requirements.txt && {cmd}\n```\n")
     (out / "REPORT.md").write_text("\n".join(L), encoding="utf-8")
 
@@ -250,28 +259,34 @@ def main(argv=None) -> int:
     p.add_argument("--csv", default=None, help="Pfad zu MGC.csv (Default: ../MGC.csv)")
     p.add_argument("--repeats", type=int, default=5)
     p.add_argument("--folds", type=int, default=10)
-    p.add_argument("--steps", type=int, default=None, help="Default 600 (Primär), 1200 mit --sensitivity")
+    p.add_argument("--steps", type=int, default=None, help="Default 600 (Primär, --control), 1200 mit --sensitivity")
     p.add_argument("--batch-size", type=int, default=64)
-    p.add_argument("--out", default=None, help="Default results/ (Primär), results/sensitivity/ mit --sensitivity")
+    p.add_argument("--out", default=None,
+                   help="Default results/ (Primär), results/sensitivity/ (--sensitivity), results/control/ (--control)")
     p.add_argument("--no-tune", dest="tune", action="store_false",
                    help="feste lr/l2 aus CONFIGS statt innerer CV über GRID")
     p.add_argument("--inner-folds", type=int, default=3)
     p.add_argument("--quick", action="store_true", help="1 x 3-fold, 60 Schritte, 2 innere Folds (Rauchtest)")
     p.add_argument("--sensitivity", action="store_true",
                    help="Sensitivitätsanalyse: erweitertes Gitter (SENSITIVITY_GRID, lr bis 3e-2), 1200 Schritte")
+    p.add_argument("--control", action="store_true",
+                   help="Kontrolllauf: erweitertes Gitter (SENSITIVITY_GRID) bei unverändertem Primärbudget (600 Schritte)")
     p.add_argument("--compare", default=None, metavar="PRIMARY_RESULTS_JSON",
-                   help="mit --sensitivity: Vergleichsabschnitt aus results.json des Primärlaufs in den Bericht schreiben "
+                   help="mit --sensitivity/--control: Vergleichsabschnitt aus results.json des Primärlaufs in den Bericht schreiben "
                         "(Default: results/results.json, falls vorhanden)")
     args = p.parse_args(argv)
+    if args.sensitivity and args.control:
+        p.error("--sensitivity und --control schließen sich aus")
+    variant = args.sensitivity or args.control
     if args.quick:
         args.repeats, args.folds, args.steps, args.inner_folds = 1, 3, 60, 2
-    grid = SENSITIVITY_GRID if args.sensitivity else GRID
+    grid = SENSITIVITY_GRID if variant else GRID
     if args.steps is None:
         args.steps = SENSITIVITY_STEPS if args.sensitivity else PRIMARY_STEPS
     if args.out is None:
-        args.out = "results/sensitivity" if args.sensitivity else "results"
+        args.out = "results/control" if args.control else "results/sensitivity" if args.sensitivity else "results"
     primary = None
-    if args.sensitivity:
+    if variant:
         compare_path = Path(args.compare) if args.compare else Path("results/results.json")
         if compare_path.exists():
             primary = json.loads(compare_path.read_text(encoding="utf-8"))
@@ -288,7 +303,7 @@ def main(argv=None) -> int:
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
         "command": "python " + " ".join(sys.argv),
         "repeats": args.repeats, "folds": args.folds, "steps": args.steps, "batch_size": args.batch_size,
-        "tune": args.tune, "inner_folds": args.inner_folds, "grid": grid, "sensitivity": args.sensitivity,
+        "tune": args.tune, "inner_folds": args.inner_folds, "grid": grid, "sensitivity": args.sensitivity, "control": args.control,
         "python": platform.python_version(), "jax": jax.__version__, "platform": platform.platform(),
         "n_clips": int(len(ds.y)),
         "n_raw": int(len(ds.y) + len(ds.dropped_duplicates) + len(ds.dropped_conflicts)),

@@ -47,4 +47,33 @@ zuschreiben, nicht dem Gitter allein. Eine Zuordnung zum Gitter bräuchte eine K
 
 ### Ergebnis der Sensitivitätsanalyse (Lauf 2026-12-09)
 H1 bleibt BELEGT: Differenz +0.0578, korrigiertes CI [+0.0216, +0.0940], p_Holm 2.34e-3 (Primärlauf: +0.0570, [+0.0204, +0.0936], 2.93e-3). H2 und H3 bleiben ebenfalls BELEGT. Nach der vorab festgelegten Regel ist der Befund damit robust gegenüber dem erweiterten Setup (Gitter mit lr 3e-2 und doppeltes Schrittbudget).
-Einschränkung: Softmax wählt in 25 von 50 Outer-Folds lr=3e-2 und in 25 von 50 lr=1e-2. Der neue Gitterrand wird also in der Hälfte der Folds gewählt, die Gittersensitivität bleibt ungeklärt. Gitter und Schrittbudget sind nicht getrennt; eine Kontrolle mit erweitertem Gitter und 600 Schritten steht aus. Details: results/sensitivity/REPORT.md.
+Einschränkung: Softmax wählt in 25 von 50 Outer-Folds lr=3e-2 und in 25 von 50 lr=1e-2. Der neue Gitterrand wird also in der Hälfte der Folds gewählt, die Gittersensitivität bleibt ungeklärt. Gitter und Schrittbudget sind in diesem Lauf nicht getrennt; die Trennung liefert der Kontrolllauf unten. Details: results/sensitivity/REPORT.md.
+
+## Kontrolllauf (vorregistriert am 2026-12-09, vor dem Lauf)
+Zweck: Die Sensitivitätsanalyse ändert Gitter und Schrittbudget gemeinsam. Der Kontrolllauf ändert nur das Gitter und trennt so beide Effekte.
+
+Festlegung (Code: Flag `--control` in experiment.py, Aufruf `python experiment.py --control`):
+- Gitter: wie in der Sensitivitätsanalyse, lr {1e-3, 3e-3, 1e-2, 3e-2} x l2 {1e-4, 1e-3}.
+- Schritte: wie im Primärlauf, 600 äußere und 300 innere Adam-Schritte. Batch 64.
+- Folds, Repeats, Seed-Schema, Hypothesen, Entscheidungsregel und Holm-Familie sind identisch zum Primärlauf.
+- Ausgabe nach results/control/. Der Bericht vergleicht mit dem Primärlauf.
+
+Interpretation (vorab festgelegt):
+- Vergleichspaare: Primärlauf gegen Kontrolle zeigt den reinen Gitter-Effekt, Kontrolle gegen Sensitivitätslauf den reinen Budget-Effekt.
+- H1 bleibt BELEGT: Der Befund besteht unter dem erweiterten Gitter bei unverändertem Budget.
+- H1 wird NICHT BELEGT oder WIDERLEGT: Der Befund hängt vom Gitter ab. Das Primärurteil bleibt berichtet, im Status wird der Vorbehalt vermerkt. Eine Änderung braucht eine neue Vorregistrierung.
+- Unterschiede der H1-Differenz zwischen zwei Läufen, die kleiner sind als die halbe Breite des korrigierten CI, gelten als nicht unterscheidbar und werden nicht als Effekt gedeutet.
+- Der Anteil der Folds, in denen softmax_all lr=3e-2 wählt, wird berichtet. Eine weitere Gitter-Erweiterung folgt daraus nicht.
+
+### Ergebnis des Kontrolllaufs (Lauf 2026-12-09)
+H1 bleibt BELEGT: Differenz +0.0646, korrigiertes CI [+0.0298, +0.0995], p_Holm 5.01e-4. H2 und H3 bleiben ebenfalls BELEGT. Nach der vorab festgelegten Regel besteht der Befund damit unter dem erweiterten Gitter bei unverändertem Budget von 600 Schritten.
+
+| Lauf | Gitter | Schritte | H1-Differenz | halbe CI-Breite | p_Holm | softmax_all | mlp_all |
+|---|---|---|---|---|---|---|---|
+| Primär | 6 Punkte | 600 | +0.0570 | 0.0366 | 2.93e-3 | 0.6180 | 0.6750 |
+| Kontrolle | 8 Punkte (lr bis 3e-2) | 600 | +0.0646 | 0.0348 | 5.01e-4 | 0.6104 | 0.6750 |
+| Sensitivität | 8 Punkte (lr bis 3e-2) | 1200 | +0.0578 | 0.0362 | 2.34e-3 | 0.6178 | 0.6756 |
+
+Nach der vorab festgelegten Regel gelten Unterschiede der H1-Differenz zwischen zwei Läufen, die kleiner sind als die halbe CI-Breite, als nicht unterscheidbar. Das trifft auf alle drei Paarungen zu (größter Unterschied 0.0076 gegen eine halbe Breite von ca. 0.035). Gitter-Effekt und Budget-Effekt auf die H1-Differenz sind damit nicht nachweisbar.
+
+Beobachtungen ohne Deutungsanspruch: Bei 600 Schritten wählt softmax_all in 45 von 50 Outer-Folds den neuen Rand lr=3e-2, bei 1200 Schritten in 25 von 50. Die Accuracy von softmax_all ist mit dem erweiterten Gitter bei 600 Schritten nicht höher als im Primärlauf (0.6104 gegen 0.6180, im Rahmen der Streuung). Die Wahl des höheren Rands durch die innere CV ging also nicht mit einer besseren Outer-Fold-Accuracy einher. Details: results/control/REPORT.md.
