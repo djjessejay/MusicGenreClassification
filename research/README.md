@@ -103,6 +103,8 @@ gleich.
   bleiben aussagekräftig.
 - Features sind Clip-Mittelwerte über 30 s. Zeitliche Struktur fehlt. Nächster Schritt: Mel-Spektrogramm-Frames
   als Sequenz (siehe `MusicGenreClassification_melspectrogram.ipynb`) mit einem 1D-CNN in JAX, gleiche Statistik.
+  H4 ist vorregistriert (`hypotheses/H4_cnn_on_mel_frames.md`) und wartet auf GTZAN-Audiodateien oder eine
+  Frame-Tabelle; im Repo liegen keine Audiodaten.
 - Das Gitter ist klein. Im Primärlauf wählt Softmax in allen Outer-Folds die grösste Lernrate 0.01 (Gitterrand).
   Die Sensitivitätsanalyse (`python experiment.py --sensitivity`: Gitter mit lr 0.03, 1200 Schritte, Ergebnis in
   `results/sensitivity/REPORT.md`) belegt H1 ebenfalls (Differenz +0.058). Softmax wählt dort in 25 von 50
