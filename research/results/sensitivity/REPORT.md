@@ -132,5 +132,5 @@ Anteil der Outer-Folds mit lr=0.03 (oberer Gitterrand) je Konfiguration:
 ## Reproduktion
 
 ```bash
-cd research && pip install -r requirements.txt && python experiment.py
+cd research && pip install -r requirements.txt && python experiment.py --sensitivity
 ```

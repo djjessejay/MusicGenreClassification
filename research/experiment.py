@@ -240,7 +240,8 @@ def write_report(out: Path, meta: dict, ev: dict, primary: dict | None = None) -
              "- Features sind Clip-Mittelwerte (30 s); zeitliche Struktur ist nicht modelliert.\n"
              "- Hyperparameter werden je Outer-Fold per innerer CV aus einem festen Gitter gewählt (bei --no-tune fix). "
              "Architektur (Hidden-Grössen) und Schrittzahl bleiben fix.\n")
-    L.append("## Reproduktion\n\n```bash\ncd research && pip install -r requirements.txt && python experiment.py\n```\n")
+    cmd = "python experiment.py --sensitivity" if meta.get("sensitivity") else "python experiment.py"
+    L.append(f"## Reproduktion\n\n```bash\ncd research && pip install -r requirements.txt && {cmd}\n```\n")
     (out / "REPORT.md").write_text("\n".join(L), encoding="utf-8")
 
 

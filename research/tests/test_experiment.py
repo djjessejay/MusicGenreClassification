@@ -69,4 +69,7 @@ def test_sensitivity_quick_writes_comparison(tmp_path: Path):
     assert report.startswith("# Sensitivitätsanalyse")
     assert "## Vergleich mit dem Primärlauf" in report
     assert "Anteil lr=0.03" in report
+    assert "&& python experiment.py --sensitivity" in report
+    assert "&& python experiment.py --sensitivity" not in (primary / "REPORT.md").read_text()
+    assert "&& python experiment.py\n" in (primary / "REPORT.md").read_text()
     assert sum(res["hyperparams_chosen"]["softmax_all"].values()) == 3
