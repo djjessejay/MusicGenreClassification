@@ -37,8 +37,16 @@ CONFIGS: dict[str, dict] = {
     "mlp_mfcc":     {"features": MFCC_FEATURES, "hidden": [128, 64], "lr": 1e-3, "l2": 1e-4},
 }
 
-# Hyperparameter-Gitter der inneren CV, identisch für alle Konfigurationen (vorregistriert).
+# Hyperparameter-Gitter der inneren CV, identisch für alle Konfigurationen (vorregistriert, Primärlauf).
 GRID: list[tuple[float, float]] = [(lr, l2) for lr in (1e-3, 3e-3, 1e-2) for l2 in (1e-4, 1e-3)]
+
+# Sensitivitätsanalyse (--sensitivity): erweitertes Gitter mit lr 3e-2 und 1200 Adam-Schritten.
+# Festgelegt vor dem Lauf, siehe hypotheses/H1_nonlinear_vs_linear.md, Abschnitt Sensitivitätsanalyse.
+# Ändert den Primärlauf nicht; die Ergebnisse landen in results/sensitivity/.
+SENSITIVITY_GRID: list[tuple[float, float]] = [(lr, l2) for lr in (1e-3, 3e-3, 1e-2, 3e-2)
+                                                for l2 in (1e-4, 1e-3)]
+SENSITIVITY_STEPS = 1200
+PRIMARY_STEPS = 600
 
 # Vorregistrierte Hypothesen. Behauptung ist immer: accuracy(a) > accuracy(b).
 HYPOTHESES: list[dict] = [
@@ -69,7 +77,8 @@ def tune_hyperparams(X: np.ndarray, y: np.ndarray, hidden: list[int], n_classes:
 
 
 def run_cv(ds, *, repeats: int, folds: int, steps: int, batch_size: int, tune: bool = True,
-           inner_folds: int = 3, log=print) -> dict:
+           inner_folds: int = 3, grid: list[tuple[float, float]] | None = None, log=print) -> dict:
+    grid = GRID if grid is None else grid
     n_cfg = len(CONFIGS)
     acc = {name: np.zeros((repeats, folds)) for name in CONFIGS}
     oof = {name: np.zeros((repeats, len(ds.y)), dtype=np.int64) for name in CONFIGS}
@@ -81,7 +90,7 @@ def run_cv(ds, *, repeats: int, folds: int, steps: int, batch_size: int, tune: b
                 sub = ds.select(cfg["features"])
                 seed = r * folds + k
                 if tune:
-                    lr, l2 = tune_hyperparams(sub.X[tr], ds.y[tr], cfg["hidden"], ds.n_classes, grid=GRID,
+                    lr, l2 = tune_hyperparams(sub.X[tr], ds.y[tr], cfg["hidden"], ds.n_classes, grid=grid,
                                               inner_folds=inner_folds, steps=max(steps // 2, 20),
                                               batch_size=batch_size, seed=seed)
                 else:
@@ -132,13 +141,50 @@ def evaluate(ds, cv: dict, alpha: float = 0.05) -> dict:
             "confusion_repeat0": {"labels": ds.genres, "matrix": cm.tolist()}, "per_genre_recall": recall}
 
 
-def write_report(out: Path, meta: dict, ev: dict) -> None:
+def comparison_section(primary: dict, ev: dict, meta: dict) -> list[str]:
+    """Gegenüberstellung Primärlauf vs. Sensitivitätslauf. Liest nur results.json des Primärlaufs."""
+    prim = {h["id"]: h for h in primary["hypotheses"]}
+    L = ["\n## Vergleich mit dem Primärlauf\n",
+         f"Primär: Gitter lr {{1e-3, 3e-3, 1e-2}} x l2 {{1e-4, 1e-3}}, {primary['meta']['steps']} Schritte. "
+         f"Sensitivität: Gitter lr {{1e-3, 3e-3, 1e-2, 3e-2}} x l2 {{1e-4, 1e-3}}, {meta['steps']} Schritte. "
+         "Beide Läufe nutzen dieselbe Entscheidungsregel und dieselben Hypothesen.\n",
+         "| Hypothese | Primär: Differenz | Primär: CI korr. | Primär: p_Holm | Primär: Urteil "
+         "| Sensitivität: Differenz | Sensitivität: CI korr. | Sensitivität: p_Holm | Sensitivität: Urteil |",
+         "|---|---|---|---|---|---|---|---|---|"]
+    for h in ev["hypotheses"]:
+        p = prim[h["id"]]
+        pt, st = p["test"], h["test"]
+        L.append(f"| {h['id']} | {pt['mean_diff']:+.4f} | [{pt['ci95_corrected'][0]:+.4f}, {pt['ci95_corrected'][1]:+.4f}] "
+                 f"| {pt['p_holm']:.2e} | {p['verdict'].split(' (')[0]} "
+                 f"| {st['mean_diff']:+.4f} | [{st['ci95_corrected'][0]:+.4f}, {st['ci95_corrected'][1]:+.4f}] "
+                 f"| {st['p_holm']:.2e} | {h['verdict'].split(' (')[0]} |")
+    top_lr = max(lr for lr, _ in meta["grid"])
+    L.append(f"\nAnteil der Outer-Folds mit lr={top_lr:g} (oberer Gitterrand) je Konfiguration:\n")
+    L.append("| Konfiguration | Anteil lr=" + f"{top_lr:g}" + " | Anteil lr=1e-2 |\n|---|---|---|")
+    for name, counts in ev["hyperparams_chosen"].items():
+        total = sum(counts.values())
+        at_top = sum(v for k, v in counts.items() if k.startswith(f"lr={top_lr:g},"))
+        at_1e2 = sum(v for k, v in counts.items() if k.startswith("lr=0.01,"))
+        L.append(f"| {name} | {at_top}/{total} | {at_1e2}/{total} |")
+    return L
+
+
+def write_report(out: Path, meta: dict, ev: dict, primary: dict | None = None) -> None:
+    grid = [tuple(g) for g in meta["grid"]]
     L = []
-    L.append("# Ergebnisbericht: Genre-Klassifikation auf GTZAN-Features (JAX)\n")
+    if meta.get("sensitivity"):
+        L.append("# Sensitivitätsanalyse: Genre-Klassifikation auf GTZAN-Features (JAX)\n")
+        L.append("Dies ist eine Abweichung vom vorregistrierten Primärsetup (erweitertes Gitter, mehr Schritte). "
+                 "Der Primärbefund steht in results/REPORT.md und bleibt maßgeblich. Die Analyse prüft, ob die "
+                 "Urteile unter einem erweiterten Setup (Gitter mit lr 3e-2 und doppeltes Schrittbudget) bestehen. "
+                 "Gitter und Schrittbudget ändern sich gemeinsam, ein Unterschied lässt sich daher nicht dem Gitter "
+                 "allein zuordnen.\n")
+    else:
+        L.append("# Ergebnisbericht: Genre-Klassifikation auf GTZAN-Features (JAX)\n")
     L.append(f"Erzeugt: {meta['timestamp']}  \nBefehl: `{meta['command']}`  \n"
              f"Setup: {meta['repeats']} x {meta['folds']}-fold stratifizierte CV, {meta['steps']} Adam-Schritte, "
              f"Batch {meta['batch_size']}, z-Standardisierung je Fold.  \n"
-             f"Hyperparameter: {'innere ' + str(meta['inner_folds']) + '-fold CV je Outer-Fold über ' + str(len(GRID)) + ' Gitterpunkte (lr x l2), ' + str(max(meta['steps'] // 2, 20)) + ' Schritte innen' if meta['tune'] else 'fix aus CONFIGS (kein Tuning)'}.  \n"
+             f"Hyperparameter: {'innere ' + str(meta['inner_folds']) + '-fold CV je Outer-Fold über ' + str(len(grid)) + ' Gitterpunkte (lr x l2), ' + str(max(meta['steps'] // 2, 20)) + ' Schritte innen' if meta['tune'] else 'fix aus CONFIGS (kein Tuning)'}.  \n"
              f"Umgebung: Python {meta['python']}, JAX {meta['jax']}, {meta['platform']}\n")
     L.append("## Modelle (Accuracy, Mittel +- Std über alle Folds)\n")
     L.append("| Konfiguration | Features | Hidden | Accuracy | häufigste Wahl (lr, l2) |\n|---|---|---|---|---|")
@@ -148,9 +194,9 @@ def write_report(out: Path, meta: dict, ev: dict) -> None:
         L.append(f"| {name} | {len(cfg['features'])} | {cfg['hidden'] or '-'} | {s['mean']:.4f} +- {s['std']:.4f} "
                  f"| {top[0]} ({top[1]}x) |")
     L.append("\nGewählte Hyperparameter je Konfiguration (Anzahl Outer-Folds):\n")
-    L.append("| Konfiguration | " + " | ".join(f"lr={lr:g}, l2={l2:g}" for lr, l2 in GRID) + " |\n|---|" + "---|" * len(GRID))
+    L.append("| Konfiguration | " + " | ".join(f"lr={lr:g}, l2={l2:g}" for lr, l2 in grid) + " |\n|---|" + "---|" * len(grid))
     for name in CONFIGS:
-        L.append(f"| {name} | " + " | ".join(str(ev["hyperparams_chosen"][name].get(f"lr={lr:g}, l2={l2:g}", 0)) for lr, l2 in GRID) + " |")
+        L.append(f"| {name} | " + " | ".join(str(ev["hyperparams_chosen"][name].get(f"lr={lr:g}, l2={l2:g}", 0)) for lr, l2 in grid) + " |")
     L.append("\nZufallsniveau bei 10 annähernd balancierten Klassen: ca. 0.10\n")
     L.append("### Datenbereinigung\n")
     L.append(f"Clips nach Deduplizierung: {meta['n_clips']} von {meta['n_raw']}.  \n"
@@ -185,6 +231,8 @@ def write_report(out: Path, meta: dict, ev: dict) -> None:
     L.append("| | " + " | ".join(labels) + " |\n|---|" + "---|" * len(labels))
     for g, row in zip(labels, ev["confusion_repeat0"]["matrix"]):
         L.append(f"| {g} | " + " | ".join(str(v) for v in row) + " |")
+    if primary is not None:
+        L.extend(comparison_section(primary, ev, meta))
     L.append("\n## Einschränkungen\n")
     L.append("- GTZAN enthält bekannte Duplikate, Fehllabels und Artefakte (Sturm 2013). Exakte Feature-Duplikate "
              "sind oben entfernt; nahezu identische Clips und Fehllabels bleiben. Absolute Werte sind nicht auf andere "
@@ -192,7 +240,8 @@ def write_report(out: Path, meta: dict, ev: dict) -> None:
              "- Features sind Clip-Mittelwerte (30 s); zeitliche Struktur ist nicht modelliert.\n"
              "- Hyperparameter werden je Outer-Fold per innerer CV aus einem festen Gitter gewählt (bei --no-tune fix). "
              "Architektur (Hidden-Grössen) und Schrittzahl bleiben fix.\n")
-    L.append("## Reproduktion\n\n```bash\ncd research && pip install -r requirements.txt && python experiment.py\n```\n")
+    cmd = "python experiment.py --sensitivity" if meta.get("sensitivity") else "python experiment.py"
+    L.append(f"## Reproduktion\n\n```bash\ncd research && pip install -r requirements.txt && {cmd}\n```\n")
     (out / "REPORT.md").write_text("\n".join(L), encoding="utf-8")
 
 
@@ -201,16 +250,31 @@ def main(argv=None) -> int:
     p.add_argument("--csv", default=None, help="Pfad zu MGC.csv (Default: ../MGC.csv)")
     p.add_argument("--repeats", type=int, default=5)
     p.add_argument("--folds", type=int, default=10)
-    p.add_argument("--steps", type=int, default=600)
+    p.add_argument("--steps", type=int, default=None, help="Default 600 (Primär), 1200 mit --sensitivity")
     p.add_argument("--batch-size", type=int, default=64)
-    p.add_argument("--out", default="results")
+    p.add_argument("--out", default=None, help="Default results/ (Primär), results/sensitivity/ mit --sensitivity")
     p.add_argument("--no-tune", dest="tune", action="store_false",
                    help="feste lr/l2 aus CONFIGS statt innerer CV über GRID")
     p.add_argument("--inner-folds", type=int, default=3)
     p.add_argument("--quick", action="store_true", help="1 x 3-fold, 60 Schritte, 2 innere Folds (Rauchtest)")
+    p.add_argument("--sensitivity", action="store_true",
+                   help="Sensitivitätsanalyse: erweitertes Gitter (SENSITIVITY_GRID, lr bis 3e-2), 1200 Schritte")
+    p.add_argument("--compare", default=None, metavar="PRIMARY_RESULTS_JSON",
+                   help="mit --sensitivity: Vergleichsabschnitt aus results.json des Primärlaufs in den Bericht schreiben "
+                        "(Default: results/results.json, falls vorhanden)")
     args = p.parse_args(argv)
     if args.quick:
         args.repeats, args.folds, args.steps, args.inner_folds = 1, 3, 60, 2
+    grid = SENSITIVITY_GRID if args.sensitivity else GRID
+    if args.steps is None:
+        args.steps = SENSITIVITY_STEPS if args.sensitivity else PRIMARY_STEPS
+    if args.out is None:
+        args.out = "results/sensitivity" if args.sensitivity else "results"
+    primary = None
+    if args.sensitivity:
+        compare_path = Path(args.compare) if args.compare else Path("results/results.json")
+        if compare_path.exists():
+            primary = json.loads(compare_path.read_text(encoding="utf-8"))
 
     ds = load_mgc(args.csv) if args.csv else load_mgc()
     out = Path(args.out)
@@ -218,13 +282,13 @@ def main(argv=None) -> int:
     print(f"Daten: {ds.X.shape[0]} Clips, {ds.X.shape[1]} Features, {ds.n_classes} Genres "
           f"(entfernt: {len(ds.dropped_duplicates)} Duplikate, {len(ds.dropped_conflicts)} Label-Konflikte)")
     cv = run_cv(ds, repeats=args.repeats, folds=args.folds, steps=args.steps, batch_size=args.batch_size,
-                tune=args.tune, inner_folds=args.inner_folds)
+                tune=args.tune, inner_folds=args.inner_folds, grid=grid)
     ev = evaluate(ds, cv)
     meta = {
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
         "command": "python " + " ".join(sys.argv),
         "repeats": args.repeats, "folds": args.folds, "steps": args.steps, "batch_size": args.batch_size,
-        "tune": args.tune, "inner_folds": args.inner_folds, "grid": GRID,
+        "tune": args.tune, "inner_folds": args.inner_folds, "grid": grid, "sensitivity": args.sensitivity,
         "python": platform.python_version(), "jax": jax.__version__, "platform": platform.platform(),
         "n_clips": int(len(ds.y)),
         "n_raw": int(len(ds.y) + len(ds.dropped_duplicates) + len(ds.dropped_conflicts)),
@@ -233,7 +297,7 @@ def main(argv=None) -> int:
     }
     (out / "results.json").write_text(json.dumps({"meta": meta, **ev,
         "fold_accuracies": {n: a.tolist() for n, a in cv["acc"].items()}}, indent=2), encoding="utf-8")
-    write_report(out, meta, ev)
+    write_report(out, meta, ev, primary=primary)
     print()
     for h in ev["hypotheses"]:
         print(f"{h['id']}: diff={h['test']['mean_diff']:+.4f} p_corr={h['test']['p_corrected']:.2e} "

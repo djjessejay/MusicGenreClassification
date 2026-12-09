@@ -25,3 +25,26 @@ softmax_all: Softmax-Regression. mlp_all: hidden [128, 64]. lr und l2 je Outer-F
 ## Mögliche Fehlerquellen
 - Softmax unterfitted bei zu wenigen Schritten: Sanity-Check über Trainingsverlust in tests/.
 - MLP overfittet bei 900 Trainingsclips: L2 und frühes Stoppen via feste Schrittzahl.
+
+## Sensitivitätsanalyse (vorregistriert am 2026-12-07, vor dem Lauf)
+Anlass: Softmax hat im Primärlauf in allen Outer-Folds lr=1e-2 gewählt, den oberen Rand des Gitters. Ob H1 davon abhängt,
+wird mit einem erweiterten Gitter geprüft. Der Primärbefund oben bleibt maßgeblich, bis eine neue Vorregistrierung ihn ändert.
+
+Festlegung (Code: SENSITIVITY_GRID, SENSITIVITY_STEPS in experiment.py, Aufruf `python experiment.py --sensitivity`):
+- Gitter: lr {1e-3, 3e-3, 1e-2, 3e-2} x l2 {1e-4, 1e-3}. Der Primärlauf verwendet weiterhin das Gitter ohne lr 3e-2.
+- Schritte: 1200 äußere Adam-Schritte, innere CV 600 Schritte (max(Schritte // 2, 20)). Batch 64.
+- Folds, Repeats und Seed-Schema sind identisch zum Primärlauf (5 x 10-fold). Alle Hypothesen und die Entscheidungsregel bleiben unverändert, Holm über dieselbe Familie.
+- Ausgabe nach results/sensitivity/. Der Bericht enthält einen Vergleichsabschnitt mit dem Primärlauf.
+- Keine weitere Gitter-Erweiterung in dieser Analyse, auch dann nicht, wenn Softmax erneut am neuen Rand liegt.
+
+Interpretation (vorab festgelegt):
+Präzisierung vom 2026-12-09, nach einem Review-Hinweis und vor Sichtung der Ergebnisse: Der Sensitivitätslauf ändert das Gitter und
+zugleich das Schrittbudget (äußere 600 auf 1200, innere 300 auf 600). Ein geändertes Urteil lässt sich daher dem kombinierten Setup
+zuschreiben, nicht dem Gitter allein. Eine Zuordnung zum Gitter bräuchte eine Kontrolle mit erweitertem Gitter und unverändertem Budget.
+- H1 bleibt BELEGT mit korrigiertem CI > 0: Richtung und Befund sind robust gegenüber dem erweiterten Setup (Gitter mit lr 3e-2 und doppeltes Schrittbudget). Die Größe der Differenz wird im Vergleich berichtet.
+- H1 wird NICHT BELEGT oder WIDERLEGT: Der Befund hängt vom kombinierten Setup ab (Gitter und Schrittbudget, nicht trennbar). Das Primärurteil bleibt berichtet, im Status wird der Vorbehalt vermerkt. Eine Änderung des Primärurteils braucht eine neue Vorregistrierung.
+- Softmax wählt überwiegend weiterhin lr=3e-2: Der Rand ist nicht überwunden, die Gittersensitivität bleibt ungeklärt und wird als Einschränkung berichtet. Daraus folgt keine Schranke für den Vorteil des MLP: Die innere CV maximiert die Validierungs-Accuracy, die berichtete Differenz stammt aus getrennt trainierten Outer-Fold-Modellen, und ein weiter ausgedehntes Gitter könnte die Differenz unverändert lassen, verkleinern oder vergrößern.
+
+### Ergebnis der Sensitivitätsanalyse (Lauf 2026-12-09)
+H1 bleibt BELEGT: Differenz +0.0578, korrigiertes CI [+0.0216, +0.0940], p_Holm 2.34e-3 (Primärlauf: +0.0570, [+0.0204, +0.0936], 2.93e-3). H2 und H3 bleiben ebenfalls BELEGT. Nach der vorab festgelegten Regel ist der Befund damit robust gegenüber dem erweiterten Setup (Gitter mit lr 3e-2 und doppeltes Schrittbudget).
+Einschränkung: Softmax wählt in 25 von 50 Outer-Folds lr=3e-2 und in 25 von 50 lr=1e-2. Der neue Gitterrand wird also in der Hälfte der Folds gewählt, die Gittersensitivität bleibt ungeklärt. Gitter und Schrittbudget sind nicht getrennt; eine Kontrolle mit erweitertem Gitter und 600 Schritten steht aus. Details: results/sensitivity/REPORT.md.
