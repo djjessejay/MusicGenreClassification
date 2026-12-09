@@ -103,8 +103,11 @@ gleich.
   bleiben aussagekräftig.
 - Features sind Clip-Mittelwerte über 30 s. Zeitliche Struktur fehlt. Nächster Schritt: Mel-Spektrogramm-Frames
   als Sequenz (siehe `MusicGenreClassification_melspectrogram.ipynb`) mit einem 1D-CNN in JAX, gleiche Statistik.
-- Das Gitter ist klein. Softmax wählt in allen Outer-Folds die grösste Lernrate 0.01, also den Gitterrand; ein
-  erweitertes Gitter (lr 0.03, mehr Schritte) könnte das lineare Modell weiter verbessern und H1 verkleinern.
+- Das Gitter ist klein. Im Primärlauf wählt Softmax in allen Outer-Folds die grösste Lernrate 0.01 (Gitterrand).
+  Die Sensitivitätsanalyse (`python experiment.py --sensitivity`: Gitter mit lr 0.03, 1200 Schritte, Ergebnis in
+  `results/sensitivity/REPORT.md`) belegt H1 ebenfalls (Differenz +0.058). Softmax wählt dort in 25 von 50
+  Outer-Folds lr 0.03, der Rand ist also nicht eindeutig überwunden. Gitter und Schrittbudget wurden gemeinsam
+  geändert, eine Zuordnung zum Gitter allein ist nicht möglich.
 - Getunt werden nur lr und l2. Hidden-Grössen, Schrittzahl und Batchgrösse sind fix; ein Vergleich der
   Architekturen selbst (H1) hängt also noch an diesen Festlegungen.
 - Holm kontrolliert die familienweise Fehlerrate konservativ. Bei vielen Hypothesen pro Lauf ist Benjamini-Hochberg
